@@ -43,6 +43,11 @@ Rotas do gateway (`api-gateway`, configuração de rotas):
 - `GET /api/ads/{id}` vai para `/ads/{id}` do `ads-query-service`.
 - `GET /api/query/ads/**` vai para o `ads-query-service` (remove dois segmentos).
 
+### Dois eixos, dois desenhos
+- Escrita (cadastro e moderação, seções 3 a 6): o gargalo é o limite de 5 requisições por segundo do moderador externo. Por isso há fila (Kafka), Outbox e cota global no Redis. O problema é vazão limitada por um terceiro.
+- Leitura (busca e detalhe, seções 7 a 9): o moderador não limita nada. O problema é o volume acumulado, porque os anúncios aprovados só crescem, e a latência da busca e da compra. Por isso há uma projeção de leitura no OpenSearch (índice invertido, filtro, paginação por cursor) e um cache Redis no detalhe, em um serviço separado que escala independente da escrita.
+- Custo da separação: consistência eventual (o índice atrasa em relação à decisão) e mais peças para operar. Redis e OpenSearch só se justificam se medição mostrar ganho (ADR-007); este repositório não traz teste de carga.
+
 ---
 ## 2. Solução simples: cadastro síncrono (`solutions/simple`)
 
