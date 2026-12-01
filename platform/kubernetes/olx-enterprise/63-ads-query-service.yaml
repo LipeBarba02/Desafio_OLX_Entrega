@@ -1,0 +1,79 @@
+# Ads Query: consome a decisão de moderação, projeta no OpenSearch e atende busca e detalhe (com Redis de cache).
+apiVersion: v1
+kind: Service
+metadata:
+  name: ads-query-service
+  namespace: olx-enterprise
+spec:
+  selector:
+    app: ads-query-service
+  ports:
+    - name: http
+      port: 8086
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ads-query-service
+  namespace: olx-enterprise
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ads-query-service
+  template:
+    metadata:
+      labels:
+        app: ads-query-service
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: ads-query-service
+          image: olx/ads-query-service:lab
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8086
+          envFrom:
+            - configMapRef:
+                name: olx-shared
+          env:
+            - name: PORT
+              value: "8086"
+            - name: REDIS_HOST
+              value: redis-cache
+            - name: REDIS_PORT
+              value: "6379"
+            - name: OPENSEARCH_URL
+              value: http://opensearch:9200
+            - name: ADS_COMMAND_URL
+              value: http://ads-service:8082
+            - name: JAVA_TOOL_OPTIONS
+              value: "-XX:MaxRAMPercentage=65"
+            - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+              value: "true"
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 5
+            failureThreshold: 36
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            periodSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 250m
+              memory: 384Mi
+            limits:
+              memory: 768Mi

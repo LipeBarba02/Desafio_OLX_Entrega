@@ -1,0 +1,48 @@
+# Mock do serviço externo de moderação (porta 8787). Mantém os padrões do mock: 20% de erro, 5 req/s, latência 100-2000 ms.
+apiVersion: v1
+kind: Service
+metadata:
+  name: moderation
+  namespace: olx-enterprise
+spec:
+  selector:
+    app: moderation
+  ports:
+    - name: http
+      port: 8787
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: moderation
+  namespace: olx-enterprise
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: moderation
+  template:
+    metadata:
+      labels:
+        app: moderation
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: moderation
+          image: olx/moderation-mock:lab
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8787
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 128Mi

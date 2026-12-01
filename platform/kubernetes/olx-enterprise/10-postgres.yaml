@@ -1,0 +1,92 @@
+# PostgreSQL de um nó só, com volume: o anúncio e a Outbox moram aqui e não se reconstroem.
+# A senha vem do Secret "olx-db" (criado com kubectl, nunca escrito neste arquivo).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+  namespace: olx-enterprise
+data:
+  01-init.sql: |
+    CREATE DATABASE ads;
+    CREATE DATABASE favorites;
+    CREATE DATABASE moderation;
+    CREATE DATABASE olx_simple;
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: olx-enterprise
+spec:
+  selector:
+    app: postgres
+  ports:
+    - name: sql
+      port: 5432
+      targetPort: sql
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: olx-enterprise
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: sql
+              containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: olx
+            - name: POSTGRES_DB
+              value: postgres
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: olx-db
+                  key: password
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "olx", "-d", "postgres"]
+            periodSeconds: 5
+            failureThreshold: 12
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+      volumes:
+        - name: init
+          configMap:
+            name: postgres-init
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi

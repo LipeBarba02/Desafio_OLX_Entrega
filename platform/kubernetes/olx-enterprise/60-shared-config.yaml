@@ -1,0 +1,8 @@
+# Valores não secretos repetidos em mais de um serviço: o endereço do broker fica em um só lugar.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: olx-shared
+  namespace: olx-enterprise
+data:
+  KAFKA_BOOTSTRAP_SERVERS: kafka:29092
